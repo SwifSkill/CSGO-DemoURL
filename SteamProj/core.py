@@ -1,5 +1,6 @@
 # Generic Imports
 import json
+import os
 from gevent import monkey
 monkey.patch_all()
 import logging
@@ -11,6 +12,8 @@ from csgo import sharecode
 from steam.guard import SteamAuthenticator
 from steam.steamid import SteamID
 
+# Mubit Integration
+from mubit import Client as MubitClient
 
 LOG = logging.getLogger("Steam Worker")
 
@@ -19,6 +22,15 @@ class SteamWorker():
     """
     def __init__(self) -> None:
         self.logged_on_once = False
+        self.mubit_client = None
+
+        mubit_api_key = os.getenv("MUBIT_API_KEY")
+        if mubit_api_key:
+            self.mubit_client = MubitClient(
+                api_key=mubit_api_key,
+                run_id=os.getenv("MUBIT_DEFAULT_SESSION_ID", "steam-worker-run"),
+                transport=os.getenv("MUBIT_TRANSPORT", "auto")
+            )
 
         self.steam = client = SteamClient()
         self.cs = cs = CSGOClient(client)
@@ -56,6 +68,16 @@ class SteamWorker():
             LOG.info("Last logon: %s", client.user.last_logon)
             LOG.info("Last logoff: %s", client.user.last_logoff)
             LOG.info("-"*30)
+
+            if self.mubit_client:
+                self.mubit_client.remember(
+                    session_id=os.getenv("MUBIT_DEFAULT_SESSION_ID", "steam-worker-run"),
+                    agent_id="steam-bot",
+                    content=f"Steam logged on successfully as {client.user.name}",
+                    intent="log",
+                    metadata={"community_url": client.steam_id.community_url}
+                )
+
             client.run_forever()
 
         @client.on("disconnected")
